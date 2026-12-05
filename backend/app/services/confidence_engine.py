@@ -122,27 +122,24 @@ class ConfidenceEngine:
             return 0.0
         return 0.0
 
-    def _calculate_agreement(self, evidence_list: list) -> float:
+    def _calculate_agreement(self, evidence_list: list[Evidence]) -> float:
         if not evidence_list:
             return 0.0
 
-        sig_map = {}
-        for ev in evidence_list:
-            variant = self.db.query(Variant).filter(Variant.id == ev.variant_id).first()
-            sig = (variant.clinical_significance or "Unknown") if variant else "Unknown"
-            sig_map[ev.id] = sig
-
-        if not sig_map:
+        classifications = [
+            " ".join(ev.clinical_significance.lower().split())
+            for ev in evidence_list
+            if ev.clinical_significance and ev.clinical_significance.strip()
+        ]
+        if not classifications:
             return 0.0
 
-        sig_counts = {}
-        for sig in sig_map.values():
+        sig_counts: dict[str, int] = {}
+        for sig in classifications:
             sig_counts[sig] = sig_counts.get(sig, 0) + 1
 
         max_sig_count = max(sig_counts.values())
-        agreement = max_sig_count / len(sig_map)
-
-        return agreement
+        return max_sig_count / len(classifications)
 
     def generate_report(self, variant_id: int) -> Report:
         variant = self.db.query(Variant).filter(Variant.id == variant_id).first()

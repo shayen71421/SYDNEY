@@ -104,6 +104,33 @@ class TestConfidenceEngine:
         assert result["level"] == "Insufficient Evidence"
         assert result["score"] == 0.0
 
+    def test_agreement_for_concordant_evidence(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        evidence = [
+            Evidence(clinical_significance="Pathogenic")
+            for _ in range(4)
+        ]
+
+        assert engine._calculate_agreement(evidence) == 1.0
+
+    def test_agreement_for_conflicting_evidence(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        evidence = [
+            Evidence(clinical_significance="Pathogenic"),
+            Evidence(clinical_significance="Pathogenic"),
+            Evidence(clinical_significance="Benign"),
+            Evidence(clinical_significance="Benign"),
+        ]
+
+        agreement = engine._calculate_agreement(evidence)
+        assert agreement == 0.5
+        assert agreement < 1.0
+
+    def test_agreement_without_evidence_or_classifications(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        assert engine._calculate_agreement([]) == 0.0
+        assert engine._calculate_agreement([Evidence(), Evidence()]) == 0.0
+
     def test_score_volume_thresholds(self, db_session):
         engine = ConfidenceEngine(db_session)
         assert engine._score_volume(0) == 0.0

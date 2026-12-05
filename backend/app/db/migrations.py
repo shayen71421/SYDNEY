@@ -17,6 +17,7 @@ def _add_missing_columns():
             _add_column_sqlite(conn, "variants", "why_matters", "TEXT")
             _add_column_sqlite(conn, "variants", "gnomad_af", "FLOAT")
             _add_column_sqlite(conn, "variants", "gnomad_data", "JSON")
+            _add_column_sqlite(conn, "evidence", "clinical_significance", "VARCHAR(100)")
 
 
 def _add_column_sqlite(conn, table: str, column: str, col_type: str):

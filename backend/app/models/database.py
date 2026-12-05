@@ -101,6 +101,7 @@ class Evidence(Base):
     recency_score = Column(Float, default=0.0)
     evidence_score = Column(Float, default=0.0)
     key_findings = Column(Text)
+    clinical_significance = Column(String(100), nullable=True)
     source = Column(String(50))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

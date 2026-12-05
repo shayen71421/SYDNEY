@@ -162,6 +162,7 @@ class VariantAnalysisService:
                     evidence_type="literature",
                     source="PubMed",
                     key_findings=paper_data.get("abstract", "")[:500] if paper_data.get("abstract") else "",
+                    clinical_significance=paper_data.get("clinical_significance"),
                 )
                 self.db.add(evidence)
                 self.db.commit()
