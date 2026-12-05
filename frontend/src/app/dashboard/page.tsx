@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
 import { useDashboard, useVariants } from "@/lib/hooks";
-import { formatScore } from "@/lib/utils";
 
 export default function DashboardPage() {
   const { data: stats, isLoading } = useDashboard();

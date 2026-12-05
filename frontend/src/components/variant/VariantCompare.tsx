@@ -3,11 +3,8 @@
 import { useState } from "react";
 import { ArrowLeftRight, AlertCircle, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import { useCompareVariants } from "@/lib/hooks";
 import { formatScore, significanceColor } from "@/lib/utils";
-import type { CompareVariantData } from "@/types";
 
 export function VariantCompare({ defaultQuery = "" }: { defaultQuery?: string }) {
   const [query2, setQuery2] = useState("");

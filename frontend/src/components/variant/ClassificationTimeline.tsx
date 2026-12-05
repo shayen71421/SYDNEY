@@ -72,7 +72,6 @@ export function ClassificationTimeline({ data }: Props) {
 
               <div className="space-y-6">
                 {history.map((entry, i) => {
-                  const isLast = i === history.length - 1;
                   return (
                     <div key={i} className="relative flex items-start gap-4">
                       <div className={`z-10 flex h-8 w-8 items-center justify-center rounded-full border-2 text-xs font-bold ${
