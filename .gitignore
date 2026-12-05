@@ -23,6 +23,9 @@ backend/.env
 .env.local
 .env.*.local
 
+# Local codebase exports
+sydney-codebase.txt
+
 # IDE
 .vscode/
 .idea/
