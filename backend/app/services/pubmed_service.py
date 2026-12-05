@@ -1,4 +1,3 @@
-import httpx
 import xml.etree.ElementTree as ET
 import json
 import time
@@ -8,6 +7,7 @@ from pathlib import Path
 from groq import Groq
 
 from app.core.config import settings
+from app.services.ncbi_client import ncbi_get
 
 
 class PubMedService:
@@ -84,7 +84,7 @@ class PubMedService:
                 "retmode": "json",
                 "sort": "relevance",
             }
-            resp = httpx.get(f"{self.base_url}/esearch.fcgi", params=params, timeout=15)
+            resp = ncbi_get(f"{self.base_url}/esearch.fcgi", params=params, timeout=15)
             if resp.status_code != 200:
                 return []
 
@@ -112,7 +112,7 @@ class PubMedService:
                 "retmode": "xml",
                 "rettype": "abstract",
             }
-            resp = httpx.get(f"{self.base_url}/efetch.fcgi", params=params, timeout=15)
+            resp = ncbi_get(f"{self.base_url}/efetch.fcgi", params=params, timeout=15)
             if resp.status_code != 200:
                 return []
 

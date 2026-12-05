@@ -242,6 +242,64 @@ class TestPubMedStanceClassification:
         ) is None
 
 
+class TestNCBIRequestClient:
+    def test_pubmed_retries_429_and_returns_parsed_records(self, monkeypatch):
+        import httpx
+        from app.core.config import settings
+        from app.services.ncbi_client import _rate_limiter, _minimum_interval
+        from app.services.pubmed_service import PubMedService
+
+        monkeypatch.setattr(settings, "ncbi_api_key", "test-ncbi-key")
+        assert _minimum_interval() == 0.12
+        _rate_limiter.reset()
+
+        xml = """\
+        <PubmedArticleSet>
+          <PubmedArticle>
+            <MedlineCitation>
+              <PMID>123456</PMID>
+              <Article>
+                <ArticleTitle>A clinically pathogenic variant</ArticleTitle>
+                <Abstract><AbstractText>Variant classified as pathogenic.</AbstractText></Abstract>
+                <Journal><Title>Test Journal</Title></Journal>
+                <PubDate><Year>2024</Year></PubDate>
+              </Article>
+            </MedlineCitation>
+          </PubmedArticle>
+        </PubmedArticleSet>
+        """
+        request = httpx.Request("GET", "https://eutils.ncbi.nlm.nih.gov/efetch.fcgi")
+        throttled = httpx.Response(429, request=request)
+        success = httpx.Response(200, text=xml, request=request)
+
+        service = PubMedService.__new__(PubMedService)
+        service.base_url = settings.pubmed_base_url
+        service._batch_infer_study_types = lambda papers: ["Research Article"]
+
+        with patch(
+            "app.services.ncbi_client.httpx.get",
+            side_effect=[throttled, success],
+        ) as mock_get, patch("app.services.ncbi_client.time.sleep"), patch(
+            "app.services.ncbi_client.random.uniform", return_value=0.0
+        ):
+            papers = service._fetch_details(["123456"])
+
+        assert len(papers) == 1
+        assert papers[0]["pmid"] == "123456"
+        assert papers[0]["title"] == "A clinically pathogenic variant"
+        assert mock_get.call_count == 2
+        assert mock_get.call_args_list[0].kwargs["params"]["api_key"] == "test-ncbi-key"
+
+        _rate_limiter.reset()
+
+    def test_rate_limit_interval_without_api_key(self, monkeypatch):
+        from app.core.config import settings
+        from app.services.ncbi_client import _minimum_interval
+
+        monkeypatch.setattr(settings, "ncbi_api_key", None)
+        assert _minimum_interval() == 0.35
+
+
 class TestBatchedStudyTypeClassification:
     """CHANGE 1: batched Groq with JSON fallback to keyword matching."""
 

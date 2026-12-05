@@ -5,17 +5,34 @@ Usage:
     python benchmark.py                   # runs all tests
     python benchmark.py --variant R175H   # run specific variant
     python benchmark.py --verbose         # show details for each check
+    python benchmark.py --record          # fetch and save external responses
+    python benchmark.py --offline         # replay saved responses, no network
 """
 
 import json
 import sys
 import os
 import argparse
+import atexit
+import copy
+import shutil
+import tempfile
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent / "backend"))
+REPO_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(REPO_ROOT / "backend"))
 
-os.environ["DATABASE_URL"] = "sqlite:///./data/benchmark.db"
+OFFLINE_MODE = "--offline" in sys.argv or os.environ.get("BENCHMARK_OFFLINE") == "1"
+RECORD_MODE = "--record" in sys.argv
+if OFFLINE_MODE and RECORD_MODE:
+    raise SystemExit("--offline and --record cannot be used together")
+
+TEMP_DATABASE_DIR = None
+if OFFLINE_MODE or RECORD_MODE:
+    TEMP_DATABASE_DIR = Path(tempfile.mkdtemp(prefix="sydney-benchmark-"))
+    os.environ["DATABASE_URL"] = f"sqlite:///{TEMP_DATABASE_DIR / 'benchmark.db'}"
+else:
+    os.environ["DATABASE_URL"] = "sqlite:///./data/benchmark.db"
 os.environ["GROQ_API_KEY"] = os.environ.get("GROQ_API_KEY", "")
 
 from sqlalchemy.orm import Session
@@ -28,6 +45,18 @@ from app.services.acmg_service import ACMGService
 Base.metadata.create_all(bind=engine)
 from sqlalchemy.orm import sessionmaker
 SessionLocal = sessionmaker(bind=engine)
+
+
+def _cleanup_temporary_database():
+    engine.dispose()
+    if TEMP_DATABASE_DIR:
+        shutil.rmtree(TEMP_DATABASE_DIR, ignore_errors=True)
+
+
+atexit.register(_cleanup_temporary_database)
+
+BENCHMARK_FIXTURES = REPO_ROOT / "benchmark_fixtures.json"
+FIXTURE_VERSION = 1
 
 
 PASS = "PASS"
@@ -44,10 +73,69 @@ def color(s, c):
     return f"{c}{s}{RESET}"
 
 
-def run_benchmark(variant_filter=None, verbose=False):
+def _load_fixture_file():
+    if not BENCHMARK_FIXTURES.is_file():
+        raise FileNotFoundError(
+            f"Offline benchmark fixtures not found: {BENCHMARK_FIXTURES}"
+        )
+    with BENCHMARK_FIXTURES.open() as f:
+        document = json.load(f)
+    if document.get("version") != FIXTURE_VERSION:
+        raise ValueError(
+            f"Unsupported benchmark fixture version: {document.get('version')}"
+        )
+    if not isinstance(document.get("variants"), dict):
+        raise ValueError("Fixture file must contain a 'variants' object")
+    return document
+
+
+def _save_fixture_file(document):
+    temporary_path = BENCHMARK_FIXTURES.with_suffix(".json.tmp")
+    temporary_path.write_text(json.dumps(document, indent=2, sort_keys=True) + "\n")
+    temporary_path.replace(BENCHMARK_FIXTURES)
+
+
+def _install_offline_responses(service, fixture, query):
+    required = {"clinvar", "pubmed", "gnomad"}
+    missing = required - fixture.keys()
+    if missing:
+        raise ValueError(
+            f"Fixture for {query} is missing service responses: {sorted(missing)}"
+        )
+
+    service.clinvar.fetch_variant_data = (
+        lambda *args, **kwargs: copy.deepcopy(fixture["clinvar"])
+    )
+    service.pubmed.search_papers = (
+        lambda *args, **kwargs: copy.deepcopy(fixture["pubmed"])
+    )
+    service.gnomad.fetch_frequency = (
+        lambda *args, **kwargs: copy.deepcopy(fixture["gnomad"])
+    )
+
+
+def _capture_service_response(name, method, responses):
+    def capture(*args, **kwargs):
+        response = method(*args, **kwargs)
+        responses[name] = copy.deepcopy(response)
+        return response
+
+    return capture
+
+
+def run_benchmark(variant_filter=None, verbose=False, offline=False, record=False):
     bm_path = Path(__file__).resolve().parent / "benchmark.json"
     with open(bm_path) as f:
         cases = json.load(f)
+
+    fixture_document = None
+    if offline:
+        fixture_document = _load_fixture_file()
+    elif record:
+        if BENCHMARK_FIXTURES.is_file():
+            fixture_document = _load_fixture_file()
+        else:
+            fixture_document = {"version": FIXTURE_VERSION, "variants": {}}
 
     results = {"pass": 0, "fail": 0, "total": 0, "checks": 0, "details": []}
 
@@ -64,7 +152,48 @@ def run_benchmark(variant_filter=None, verbose=False):
 
         try:
             service = VariantAnalysisService(db)
+            fixture = (
+                fixture_document["variants"].get(query)
+                if fixture_document is not None
+                else None
+            )
+            if offline:
+                if fixture is None:
+                    raise ValueError(f"No offline fixture exists for {query}")
+                _install_offline_responses(service, fixture, query)
+            elif record:
+                # A recording run must refresh live service responses without
+                # deleting or modifying the user's normal disk caches.
+                for external_service in (
+                    service.clinvar,
+                    service.pubmed,
+                    service.gnomad,
+                ):
+                    external_service._load_cache = lambda key: None
+                service_responses = {
+                    "clinvar": None,
+                    "pubmed": [],
+                    "gnomad": None,
+                }
+                service.clinvar.fetch_variant_data = _capture_service_response(
+                    "clinvar",
+                    service.clinvar.fetch_variant_data,
+                    service_responses,
+                )
+                service.pubmed.search_papers = _capture_service_response(
+                    "pubmed",
+                    service.pubmed.search_papers,
+                    service_responses,
+                )
+                service.gnomad.fetch_frequency = _capture_service_response(
+                    "gnomad",
+                    service.gnomad.fetch_frequency,
+                    service_responses,
+                )
             analysis = service.analyze_variant(query)
+            if record:
+                fixture_document["variants"][query] = service_responses
+                _save_fixture_file(fixture_document)
 
             if not analysis:
                 print(f"  {color('ERROR', RED)} Could not parse variant: {query}")
@@ -219,9 +348,33 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Sydney Benchmark Suite")
     parser.add_argument("--variant", help="Run only variants matching this string (case-insensitive)")
     parser.add_argument("--verbose", "-v", action="store_true", help="Show all check details")
+    parser.add_argument(
+        "--offline",
+        action="store_true",
+        help="Replay benchmark_fixtures.json without external network calls",
+    )
+    parser.add_argument(
+        "--record",
+        action="store_true",
+        help="Fetch live service responses and save them to benchmark_fixtures.json",
+    )
     args = parser.parse_args()
+    offline = args.offline or OFFLINE_MODE
+    record = args.record or RECORD_MODE
+    if offline and record:
+        parser.error("--offline and --record cannot be used together")
 
-    print(f"{BOLD}Running Sydney benchmark suite...{RESET}")
-    print(f"  Database: sqlite:///./data/benchmark.db")
-    results = run_benchmark(variant_filter=args.variant, verbose=args.verbose)
+    mode_label = "offline fixture replay" if offline else "live recording" if record else "live"
+    print(f"{BOLD}Running Sydney benchmark suite ({mode_label})...{RESET}")
+    print(
+        "  Database: isolated temporary SQLite database"
+        if offline or record
+        else "  Database: sqlite:///./data/benchmark.db"
+    )
+    results = run_benchmark(
+        variant_filter=args.variant,
+        verbose=args.verbose,
+        offline=offline,
+        record=record,
+    )
     print_report(results, verbose=args.verbose)

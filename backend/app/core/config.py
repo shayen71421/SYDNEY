@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./data/sydney.db"
 
     groq_api_key: Optional[str] = None
+    ncbi_api_key: Optional[str] = None
     groq_model: str = "llama-3.3-70b-versatile"
 
     embedding_model: str = "BAAI/bge-small-en-v1.5"

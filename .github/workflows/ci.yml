@@ -37,12 +37,8 @@ jobs:
         run: pytest ../tests/backend -q
         working-directory: backend
 
-      - name: Prepare benchmark database directory
-        run: mkdir -p data
-        working-directory: backend
-
-      - name: Run regression benchmark
-        run: python ../benchmark.py
+      - name: Run offline regression benchmark
+        run: python ../benchmark.py --offline
         working-directory: backend
 
   frontend:

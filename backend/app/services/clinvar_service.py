@@ -1,4 +1,3 @@
-import httpx
 import xml.etree.ElementTree as ET
 import json
 import time
@@ -6,6 +5,7 @@ from typing import Optional
 from pathlib import Path
 
 from app.core.config import settings
+from app.services.ncbi_client import ncbi_get
 
 
 class ClinVarService:
@@ -53,7 +53,7 @@ class ClinVarService:
                     "retmax": "5",
                     "retmode": "json",
                 }
-                resp = httpx.get(f"{self.base_url}/esearch.fcgi", params=params, timeout=15)
+                resp = ncbi_get(f"{self.base_url}/esearch.fcgi", params=params, timeout=15)
                 if resp.status_code != 200:
                     continue
                 data = resp.json()
@@ -72,7 +72,7 @@ class ClinVarService:
                 "rettype": "vcv",
                 "retmode": "xml",
             }
-            fetch_resp = httpx.get(f"{self.base_url}/efetch.fcgi", params=fetch_params, timeout=15)
+            fetch_resp = ncbi_get(f"{self.base_url}/efetch.fcgi", params=fetch_params, timeout=15)
             if fetch_resp.status_code != 200:
                 return None
 

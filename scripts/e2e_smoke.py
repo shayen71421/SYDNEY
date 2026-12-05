@@ -38,6 +38,9 @@ def backend_python() -> str:
 
 def ensure_port_available(port: int) -> None:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        # Permit rebinding after a prior clean run left a socket in TIME_WAIT;
+        # an active listener still prevents this bind.
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             sock.bind(("127.0.0.1", port))
         except OSError as exc:
