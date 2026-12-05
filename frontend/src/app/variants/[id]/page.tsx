@@ -218,7 +218,7 @@ export default function VariantPage({ params }: { params: Promise<{ id: string }
                       ({detail.gnomad_af < 0.0001 ? "Rare" : detail.gnomad_af < 0.001 ? "Low" : "Common"})
                     </span>
                   </div>
-                  {detail.gnomad_data?.homozygote_count !== undefined && (
+                  {typeof detail.gnomad_data?.homozygote_count === "number" && (
                     <p className="mt-1 text-xs text-slate-500">
                       Homozygotes: {detail.gnomad_data.homozygote_count}
                     </p>
