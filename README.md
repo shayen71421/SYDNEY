@@ -943,40 +943,40 @@ Regression test the full retrieval pipeline against known variants.
 
 ### `benchmark.json`
 
-17 test cases across 14 genes with expected results (benchmark passes may require calibration):
+17 test cases across all 14 supported genes. Expected ClinVar values reflect the current NCBI response and may change as external records are updated.
 
 | Variant | Min Papers | Expected Confidence | Expected Significance |
 |---------|-----------|-------------------|----------------------|
-| TP53 R175H | ≥15 | Moderate, High | Pathogenic |
-| BRCA1 c.5266dupC | ≥15 | High | Uncertain significance |
-| BRCA2 c.5946delT | ≥10 | Moderate, High | no classifications from unflagged records |
+| TP53 R175H | ≥15 | Moderate, High | Pathogenic/Likely pathogenic |
+| BRCA1 c.5266dupC | ≥15 | Moderate | Uncertain significance |
+| BRCA2 c.5946delT | ≥10 | Low | no classifications from unflagged records |
 | TP53 R248W | ≥10 | Moderate, High | Likely pathogenic |
-| TP53 R273H | ≥10 | Moderate, High | Pathogenic |
+| TP53 R273H | ≥10 | Moderate, High | Pathogenic/Likely pathogenic |
 | TP53 R999X | 0 | Insufficient Evidence | None |
 | CDH1 c.1901C>T | ≥2 | Low, Moderate | Uncertain significance |
 | PALB2 c.1592delT | ≥3 | Moderate, High | Pathogenic |
 | CHEK2 c.1100delC | ≥5 | Moderate, High | Pathogenic |
 | ATM c.7271T>G | ≥3 | Moderate, High | Uncertain significance |
-| PTEN c.697C>T | ≥1 | Moderate | Pathogenic/Likely pathogenic |
+| PTEN c.697C>T | ≥1 | Low | Pathogenic/Likely pathogenic |
 | EGFR c.2573T>G | ≥10 | Moderate, High | drug response |
-| KRAS c.35G>A | ≥5 | Moderate, High | Pathogenic |
+| KRAS c.35G>A | ≥5 | Low | Pathogenic |
 | ALK c.3522C>A | 0 | Insufficient Evidence | Pathogenic |
-| BRAF c.1799T>A | ≥10 | Moderate, High | Likely benign |
+| BRAF c.1799T>A | ≥10 | Moderate, High | Likely oncogenic |
 | MLH1 c.350C>T | ≥3 | Moderate, High | Uncertain significance |
 | MSH2 c.2038C>T | ≥10 | Moderate, High | Uncertain significance |
 
 ### `benchmark.py`
 
-Runs the full pipeline (ClinVar + PubMed, evidence scoring, confidence engine) against each variant using a fresh SQLite database, validates against expectations, and prints a colored pass/fail report. Exit code is 0 only if all pass.
+Runs the full pipeline (ClinVar + PubMed, evidence scoring, confidence engine) against each variant using an isolated SQLite database, validates against expectations, and prints a colored pass/fail report. Exit code is 0 only if all pass.
 
 ```bash
-python benchmark.py                  # run all 11 variants
+python benchmark.py                  # run all 17 variants
 python benchmark.py --variant R175H  # run single variant
 python benchmark.py --verbose        # show every check detail
 python benchmark.py --variant CDH1   # run all CDH1 benchmark variants
 ```
 
-The benchmark uses `sqlite:///./data/benchmark.db` and cleans up after itself.
+The benchmark uses the isolated SQLite database `sqlite:///./data/benchmark.db`. It is retained between runs and automatically receives schema migrations when needed.
 
 ---
 

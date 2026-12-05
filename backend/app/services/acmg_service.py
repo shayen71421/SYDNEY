@@ -1,3 +1,5 @@
+import re
+
 from sqlalchemy.orm import Session
 from app.models.database import Variant, Gene, Evidence, Paper
 
@@ -73,7 +75,9 @@ class ACMGService:
             })
             pathogenic_score += strengths["Supporting"]
 
-        if ("del" in variant_type or "ins" in variant_type) and "frameshift" not in variant_type:
+        change_text = f"{variant_type} {hgvs_c} {protein_change}".lower()
+        has_length_change = "del" in change_text or "ins" in change_text
+        if has_length_change and not self._is_null_variant(variant_type, hgvs_c, protein_change):
             criteria.append({
                 "code": "PM4",
                 "strength": "Moderate",
@@ -82,16 +86,6 @@ class ACMGService:
                 "classification": "Pathogenic",
             })
             pathogenic_score += strengths["Moderate"]
-
-        if total_papers >= 5:
-            criteria.append({
-                "code": "PP4",
-                "strength": "Supporting",
-                "description": "Patient's phenotype or family history is highly specific for a disease with a single genetic etiology",
-                "evidence": f"Supported by {total_papers} publications",
-                "classification": "Pathogenic",
-            })
-            pathogenic_score += strengths["Supporting"]
 
         if total_papers >= 10:
             criteria.append({
@@ -102,6 +96,10 @@ class ACMGService:
                 "classification": "Pathogenic",
             })
             pathogenic_score += strengths["Strong"]
+
+        # PP4 requires patient-specific phenotype/family-history evidence, which
+        # the current data model does not capture. Publication count is not a
+        # valid substitute for that criterion.
 
         if "benign" in clin_sig:
             criteria.append({
@@ -180,12 +178,22 @@ class ACMGService:
         }
 
     def _is_null_variant(self, variant_type: str, hgvs_c: str, protein_change: str = "") -> bool:
-        if variant_type in ("frameshift", "nonsense", "stop_gained", "splice_site"):
+        variant_type = (variant_type or "").lower()
+        hgvs_c = (hgvs_c or "").lower()
+        protein_change = (protein_change or "").lower()
+
+        if variant_type in ("frameshift", "nonsense", "stop_gained"):
             return True
-        null_keywords = ["del", "ins", "dup", "fs", "ter", "*"]
-        variant_str = f"{hgvs_c} {protein_change}".lower()
-        if any(kw in variant_str for kw in null_keywords):
-            if variant_type == "missense":
-                return False
+
+        if re.search(r"(?:\*|ter\b|fs(?:ter)?\d*)", protein_change):
             return True
-        return False
+
+        canonical_splice = re.search(
+            r"\d+[+-][12](?:[acgt]>[acgt]|del|ins|dup)?",
+            hgvs_c,
+        )
+        initiation_codon = re.search(
+            r"^c\.[123](?:[acgt]>[acgt]|del|ins|dup)",
+            hgvs_c,
+        ) or re.search(r"\b(?:met1|m1)(?:[a-z*?]|ter|fs)?\b", protein_change)
+        return bool(canonical_splice or initiation_codon)
