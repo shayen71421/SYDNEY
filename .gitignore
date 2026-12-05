@@ -19,8 +19,12 @@ out/
 
 # Environment
 .env
+backend/.env
 .env.local
 .env.*.local
+
+# Local codebase exports
+sydney-codebase.txt
 
 # IDE
 .vscode/
@@ -33,6 +37,7 @@ out/
 # Database & Data
 data/*.db
 data/*.sqlite
+test_*.db
 data/cache/
 backend/data/
 

@@ -72,7 +72,7 @@ export function EvidenceProvenanceModal({ data, onClose }: Props) {
                   <span>Vol ×20%: {paper.volume_contrib.toFixed(3)}</span>
                   <span>Qual ×40%: {paper.quality_contrib.toFixed(3)}</span>
                   <span>Agree ×30%: {paper.agreement_contrib.toFixed(3)}</span>
-                  <span>Review ×10%: {(paper as any).review_contrib?.toFixed(3) || "0.000"}</span>
+                  <span>Review ×10%: {paper.review_contrib.toFixed(3)}</span>
                   <span className="font-medium text-slate-500">Contrib: {paper.total_contrib.toFixed(3)}</span>
                 </div>
               </div>

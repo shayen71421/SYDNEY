@@ -103,6 +103,42 @@ class TestConfidenceEngine:
         result = engine.calculate_confidence(999)
         assert result["level"] == "Insufficient Evidence"
         assert result["score"] == 0.0
+        assert result["study_agreement"] == 0.5
+
+    def test_one_clinvar_classification_and_nine_unannotated_papers_is_neutral(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        evidence = [Evidence(source="ClinVar", classification="pathogenic")]
+        evidence.extend(Evidence(source="PubMed") for _ in range(9))
+
+        assert engine._calculate_agreement(evidence) == 0.5
+
+    def test_three_concordant_and_five_unannotated_records(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        evidence = [Evidence(source="ClinVar", classification="pathogenic")]
+        evidence.extend(
+            Evidence(source="PubMed", classification="pathogenic")
+            for _ in range(2)
+        )
+        evidence.extend(Evidence(source="PubMed") for _ in range(5))
+
+        assert engine._calculate_agreement(evidence) == 1.0
+
+    def test_conflicting_classifications_exclude_unannotated_records(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        evidence = [
+            Evidence(source="ClinVar", classification="pathogenic"),
+            Evidence(source="PubMed", classification="pathogenic"),
+            Evidence(source="PubMed", classification="benign"),
+            Evidence(source="PubMed", classification="benign"),
+        ]
+        evidence.extend(Evidence(source="PubMed") for _ in range(4))
+
+        assert engine._calculate_agreement(evidence) == 0.5
+
+    def test_empty_or_unannotated_evidence_returns_neutral_fallback(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        assert engine._calculate_agreement([]) == 0.5
+        assert engine._calculate_agreement([Evidence(), Evidence()]) == 0.5
 
     def test_score_volume_thresholds(self, db_session):
         engine = ConfidenceEngine(db_session)
@@ -162,6 +198,48 @@ class TestNewGenes:
         service = VariantAnalysisService(db_session)
         result = service.parse_variant("MYC c.1A>G")
         assert result is None
+
+
+class TestPubMedStanceClassification:
+    def test_explicit_pathogenic_assertion(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "BRCA1 variant classified as pathogenic",
+            "The clinical assessment identified this variant as disease-causing.",
+        ) == "pathogenic"
+
+    def test_explicit_benign_assertion(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "Likely benign TP53 variant",
+            "The substitution was considered benign after clinical review.",
+        ) == "benign"
+
+    def test_uncertain_significance_assertion(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "A BRCA2 variant of uncertain significance",
+            "The variant remains a VUS.",
+        ) == "uncertain"
+
+    def test_descriptive_mechanistic_paper_is_unannotated(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "Functional analysis of BRCA1 signaling",
+            "We examined DNA repair and protein interactions in cell lines.",
+        ) is None
+
+    def test_mixed_assertions_are_left_unannotated(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "Pathogenic and benign variants in hereditary cancer",
+            "This study compares pathogenic mutations with benign variants.",
+        ) is None
 
 
 class TestBatchedStudyTypeClassification:
@@ -337,6 +415,82 @@ class TestGnomadService:
         result = acmg.classify(variant_id)
         codes = [c["code"] for c in result["criteria"]]
         assert "PM2" not in codes
+
+
+class TestACMGCriteria:
+    def _classify_variant(
+        self,
+        db_session,
+        *,
+        variant_type="snv",
+        protein_change="",
+        hgvs_c="c.123A>G",
+        paper_types=None,
+    ):
+        gene = Gene(symbol="TEST", full_name="Test Gene")
+        db_session.add(gene)
+        db_session.flush()
+        variant = Variant(
+            gene_id=gene.id,
+            variant_type=variant_type,
+            hgvs_c=hgvs_c,
+            protein_change=protein_change,
+            clinical_significance="Uncertain significance",
+            gnomad_af=0.001,
+        )
+        db_session.add(variant)
+        db_session.flush()
+
+        for i, study_type in enumerate(paper_types or []):
+            paper = Paper(pmid=f"ACMG{i}", title=f"Study {i}", study_type=study_type)
+            db_session.add(paper)
+            db_session.flush()
+            db_session.add(
+                Evidence(variant_id=variant.id, paper_id=paper.id, evidence_type="literature")
+            )
+
+        db_session.commit()
+        from app.services.acmg_service import ACMGService
+
+        return ACMGService(db_session).classify(variant.id)
+
+    def test_in_frame_deletion_uses_pm4_not_pvs1(self, db_session):
+        result = self._classify_variant(
+            db_session,
+            variant_type="inframe_deletion",
+            protein_change="p.Phe508del",
+        )
+        codes = {criterion["code"] for criterion in result["criteria"]}
+        assert "PM4" in codes
+        assert "PVS1" not in codes
+
+    def test_nonsense_variant_uses_pvs1_not_pm4(self, db_session):
+        result = self._classify_variant(
+            db_session,
+            variant_type="snv",
+            protein_change="p.Arg248*",
+        )
+        codes = {criterion["code"] for criterion in result["criteria"]}
+        assert "PVS1" in codes
+        assert "PM4" not in codes
+
+    def test_null_variant_detection_covers_canonical_lof_not_all_indels(self, db_session):
+        from app.services.acmg_service import ACMGService
+
+        service = ACMGService(db_session)
+        assert service._is_null_variant("snv", "c.123+1G>A")
+        assert service._is_null_variant("snv", "c.1A>G")
+        assert service._is_null_variant("snv", "", "p.Arg248Ter")
+        assert service._is_null_variant("snv", "", "p.Arg97ProfsTer23")
+        assert not service._is_null_variant("inframe_deletion", "", "p.Phe508del")
+        assert not service._is_null_variant("splice_site", "c.123+5G>A")
+
+    def test_published_variant_uses_ps4_without_double_counting_pp4(self, db_session):
+        study_types = ["Review"] * 10
+        result = self._classify_variant(db_session, paper_types=study_types)
+        codes = {criterion["code"] for criterion in result["criteria"]}
+        assert "PS4" in codes
+        assert "PP4" not in codes
 
 
 class TestGnomadPipeline:

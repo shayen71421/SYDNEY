@@ -119,6 +119,7 @@ def get_variant_detail(variant_id: int, db: Session = Depends(get_db)):
         description=variant.description,
         clinvar_data=variant.clinvar_data,
         gnomad_data=variant.gnomad_data,
+        why_matters=variant.why_matters,
         diseases=diseases,
         evidence=top_evidence,
     )
@@ -421,36 +422,58 @@ def get_evidence_provenance(variant_id: int, db: Session = Depends(get_db)):
     conf = engine.calculate_confidence(variant_id)
 
     items = []
-    crs = conf.get("clinvar_review_strength", 0.0)
-    for ev in top_evidence:
-        volume_contrib = 0.20 * (1.0 if conf["evidence_volume"] >= 20 else
-                                 0.8 if conf["evidence_volume"] >= 10 else
-                                 0.6 if conf["evidence_volume"] >= 5 else
-                                 0.4 if conf["evidence_volume"] >= 3 else 0.2)
-        quality_contrib = 0.40 * (ev["study_quality_score"] or 0)
-        agreement_contrib = 0.30 * (conf["study_agreement"])
-        review_contrib = 0.10 * crs
-        total_contrib = volume_contrib + quality_contrib + agreement_contrib + review_contrib
-        contribution_pct = (total_contrib / conf["score"] * 100) if conf["score"] > 0 else 0
+    paper_count = len(top_evidence)
+    if paper_count:
+        volume_score = (
+            1.0 if conf["evidence_volume"] >= 20 else
+            0.8 if conf["evidence_volume"] >= 10 else
+            0.6 if conf["evidence_volume"] >= 5 else
+            0.4 if conf["evidence_volume"] >= 3 else
+            0.2 if conf["evidence_volume"] >= 1 else 0.0
+        )
+        volume_total = 0.20 * volume_score
+        agreement_total = 0.30 * conf["study_agreement"]
+        review_total = 0.10 * conf.get("clinvar_review_strength", 0.0)
+        quality_total = 0.40 * conf["evidence_quality"]
+        qualities = [max(ev.get("study_quality_score") or 0.0, 0.0) for ev in top_evidence]
+        quality_sum = sum(qualities)
 
-        items.append(EvidenceProvenanceItem(
-            id=ev["id"],
-            pmid=ev["pmid"],
-            title=ev["title"],
-            authors=ev.get("authors"),
-            year=ev.get("year"),
-            evidence_score=ev["evidence_score"],
-            relevance_score=ev.get("relevance_score", 0),
-            study_quality_score=ev.get("study_quality_score", 0),
-            recency_score=ev.get("recency_score", 0),
-            study_type=ev.get("study_type"),
-            volume_contrib=round(volume_contrib, 4),
-            quality_contrib=round(quality_contrib, 4),
-            agreement_contrib=round(agreement_contrib, 4),
-            review_contrib=round(review_contrib, 4),
-            total_contrib=round(total_contrib, 4),
-            contribution_pct=round(contribution_pct, 2),
-        ))
+        paper_contributions = []
+        for ev, quality in zip(top_evidence, qualities):
+            volume_contrib = volume_total / paper_count
+            quality_contrib = quality_total * quality / quality_sum if quality_sum else 0.0
+            agreement_contrib = agreement_total / paper_count
+            review_contrib = review_total / paper_count
+            total_contrib = volume_contrib + quality_contrib + agreement_contrib + review_contrib
+            paper_contributions.append(
+                (ev, volume_contrib, quality_contrib, agreement_contrib, review_contrib, total_contrib)
+            )
+
+        contribution_total = sum(row[5] for row in paper_contributions)
+        for ev, volume_contrib, quality_contrib, agreement_contrib, review_contrib, total_contrib in paper_contributions:
+            contribution_pct = (
+                total_contrib / contribution_total * 100
+                if contribution_total > 0
+                else 100 / paper_count
+            )
+            items.append(EvidenceProvenanceItem(
+                id=ev["id"],
+                pmid=ev["pmid"],
+                title=ev["title"],
+                authors=ev.get("authors"),
+                year=ev.get("year"),
+                evidence_score=ev["evidence_score"],
+                relevance_score=ev.get("relevance_score", 0),
+                study_quality_score=ev.get("study_quality_score", 0),
+                recency_score=ev.get("recency_score", 0),
+                study_type=ev.get("study_type"),
+                volume_contrib=round(volume_contrib, 6),
+                quality_contrib=round(quality_contrib, 6),
+                agreement_contrib=round(agreement_contrib, 6),
+                review_contrib=round(review_contrib, 6),
+                total_contrib=round(total_contrib, 6),
+                contribution_pct=round(contribution_pct, 6),
+            ))
 
     return EvidenceProvenanceResponse(
         variant_id=variant_id,

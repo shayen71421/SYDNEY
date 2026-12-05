@@ -21,7 +21,7 @@ class ConfidenceEngine:
                 "score": 0.0,
                 "evidence_volume": 0,
                 "evidence_quality": 0.0,
-                "study_agreement": 0.0,
+                "study_agreement": 0.5,
                 "clinvar_review_strength": 0.0,
                 "reasoning": "No supporting evidence found for this variant."
             }
@@ -122,27 +122,36 @@ class ConfidenceEngine:
             return 0.0
         return 0.0
 
-    def _calculate_agreement(self, evidence_list: list) -> float:
-        if not evidence_list:
-            return 0.0
+    def _calculate_agreement(self, evidence_list: list[Evidence]) -> float:
+        classification_aliases = {
+            "pathogenic": "pathogenic",
+            "likely pathogenic": "pathogenic",
+            "pathogenic/likely pathogenic": "pathogenic",
+            "benign": "benign",
+            "likely benign": "benign",
+            "benign/likely benign": "benign",
+            "uncertain": "uncertain",
+            "uncertain significance": "uncertain",
+            "variant of uncertain significance": "uncertain",
+            "vus": "uncertain",
+        }
+        classifications = []
+        for evidence in evidence_list:
+            value = evidence.classification
+            if value and (normalized := " ".join(value.lower().split())):
+                classification = classification_aliases.get(normalized)
+                if classification:
+                    classifications.append(classification)
 
-        sig_map = {}
-        for ev in evidence_list:
-            variant = self.db.query(Variant).filter(Variant.id == ev.variant_id).first()
-            sig = (variant.clinical_significance or "Unknown") if variant else "Unknown"
-            sig_map[ev.id] = sig
+        if len(classifications) < 2:
+            return 0.5
 
-        if not sig_map:
-            return 0.0
-
-        sig_counts = {}
-        for sig in sig_map.values():
+        sig_counts: dict[str, int] = {}
+        for sig in classifications:
             sig_counts[sig] = sig_counts.get(sig, 0) + 1
 
         max_sig_count = max(sig_counts.values())
-        agreement = max_sig_count / len(sig_map)
-
-        return agreement
+        return max_sig_count / len(classifications)
 
     def generate_report(self, variant_id: int) -> Report:
         variant = self.db.query(Variant).filter(Variant.id == variant_id).first()

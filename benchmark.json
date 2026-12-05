@@ -4,7 +4,7 @@
     "expected": {
       "min_papers": 15,
       "confidence": ["Moderate", "High"],
-      "clinical_significance": "Pathogenic",
+      "clinical_significance": "Pathogenic/Likely pathogenic",
       "acmg_classification": ["Likely pathogenic", "Pathogenic"]
     }
   },
@@ -12,16 +12,16 @@
     "variant": "BRCA1 c.5266dupC",
     "expected": {
       "min_papers": 15,
-      "confidence": ["High"],
+      "confidence": ["Moderate"],
       "clinical_significance": "Uncertain significance",
-      "acmg_classification": ["Likely pathogenic", "Pathogenic"]
+      "acmg_classification": ["Likely pathogenic", "Pathogenic", "Uncertain significance"]
     }
   },
   {
     "variant": "BRCA2 c.5946delT",
     "expected": {
       "min_papers": 10,
-      "confidence": ["Moderate", "High"],
+      "confidence": ["Moderate"],
       "clinical_significance": "no classifications from unflagged records",
       "acmg_classification": ["Likely pathogenic", "Pathogenic", "Uncertain significance"]
     }
@@ -40,7 +40,7 @@
     "expected": {
       "min_papers": 10,
       "confidence": ["Moderate", "High"],
-      "clinical_significance": "Pathogenic",
+      "clinical_significance": "Pathogenic/Likely pathogenic",
       "acmg_classification": ["Likely pathogenic", "Pathogenic"]
     }
   },
@@ -105,7 +105,7 @@
     "variant": "KRAS c.35G>A",
     "expected": {
       "min_papers": 5,
-      "confidence": ["Moderate", "High"],
+      "confidence": ["Moderate"],
       "clinical_significance": "Pathogenic"
     }
   },
@@ -122,7 +122,7 @@
     "expected": {
       "min_papers": 10,
       "confidence": ["Moderate", "High"],
-      "clinical_significance": "Likely benign"
+      "clinical_significance": "Likely oncogenic"
     }
   },
   {

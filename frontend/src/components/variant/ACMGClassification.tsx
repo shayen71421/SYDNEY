@@ -41,9 +41,6 @@ export function ACMGClassification({ acmg }: Props) {
     );
   }
 
-  const pathoCodes = acmg.criteria.filter(c => c.classification === "Pathogenic").map(c => c.code).join(", ");
-  const benignCodes = acmg.criteria.filter(c => c.classification === "Benign").map(c => c.code).join(", ");
-
   return (
     <div className="space-y-4">
       <Card>

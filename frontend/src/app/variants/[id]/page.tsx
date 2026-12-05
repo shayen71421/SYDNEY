@@ -7,7 +7,6 @@ import {
   ArrowLeft,
   Download,
   Brain,
-  Network,
   AlertTriangle,
   CheckCircle,
   XCircle,
@@ -218,7 +217,7 @@ export default function VariantPage({ params }: { params: Promise<{ id: string }
                       ({detail.gnomad_af < 0.0001 ? "Rare" : detail.gnomad_af < 0.001 ? "Low" : "Common"})
                     </span>
                   </div>
-                  {detail.gnomad_data?.homozygote_count !== undefined && (
+                  {typeof detail.gnomad_data?.homozygote_count === "number" && (
                     <p className="mt-1 text-xs text-slate-500">
                       Homozygotes: {detail.gnomad_data.homozygote_count}
                     </p>
@@ -248,7 +247,11 @@ export default function VariantPage({ params }: { params: Promise<{ id: string }
                   <Sparkles className="h-3.5 w-3.5 text-slate-400" />
                   <span className="text-xs font-medium text-slate-500">Why This Variant Matters</span>
                 </div>
-                <WhyMatters variantId={variantId} />
+                <WhyMatters
+                  key={variantId}
+                  variantId={variantId}
+                  explanation={detail.why_matters}
+                />
               </div>
             </CardContent>
           </Card>

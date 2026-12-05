@@ -3,9 +3,12 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
 
+from app.api import routes
 from app.main import app
 from app.db.migrations import run_migrations
+from app.models.database import engine, Gene, Variant
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -50,6 +53,33 @@ class TestAPI:
     def test_variant_not_found(self):
         response = client.get("/api/v1/variants/99999")
         assert response.status_code == 404
+
+    def test_variant_detail_includes_persisted_why_matters(self):
+        session = sessionmaker(bind=engine)()
+        gene = Gene(symbol="WHY_TEST", full_name="Why Matters Test")
+        session.add(gene)
+        session.commit()
+        variant = Variant(
+            gene_id=gene.id,
+            protein_change="p.Arg1His",
+            variant_type="snv",
+            why_matters="Persisted explanation for this test variant.",
+        )
+        session.add(variant)
+        session.commit()
+        variant_id = variant.id
+
+        try:
+            response = client.get(f"/api/v1/variants/{variant_id}")
+            assert response.status_code == 200
+            assert response.json()["why_matters"] == (
+                "Persisted explanation for this test variant."
+            )
+        finally:
+            session.delete(variant)
+            session.delete(gene)
+            session.commit()
+            session.close()
 
     def test_list_variants(self):
         response = client.get("/api/v1/variants")
@@ -182,7 +212,7 @@ class TestPipelineIntegration:
                 "diseases": ["Breast Cancer"],
             }
 
-        def pubmed_side_effect(gene, change):
+        def pubmed_side_effect(gene, change, disease="cancer"):
             return [
                 {
                     "pmid": "12345678",
@@ -274,3 +304,46 @@ class TestPipelineIntegration:
         assert "evidence_volume" in report
         assert "evidence_quality" in report
         assert "study_agreement" in report
+
+class TestEvidenceProvenance:
+    @pytest.mark.parametrize("paper_count", [0, 1, 3])
+    def test_contribution_percentages_sum_to_100(self, monkeypatch, paper_count):
+        db = MagicMock()
+        db.query.return_value.filter.return_value.first.return_value = object()
+
+        evidence = [
+            {
+                "id": i + 1,
+                "pmid": str(1000 + i),
+                "title": f"Paper {i + 1}",
+                "evidence_score": 0.8,
+                "study_quality_score": 0.7 + i * 0.05,
+                "relevance_score": 0.8,
+                "recency_score": 0.9,
+            }
+            for i in range(paper_count)
+        ]
+        scoring = MagicMock()
+        scoring.get_top_evidence.return_value = evidence
+        monkeypatch.setattr(routes, "EvidenceScoringService", lambda _: scoring)
+
+        confidence = {
+            "evidence_volume": paper_count,
+            "evidence_quality": 0.75 if paper_count else 0.0,
+            "study_agreement": 0.8 if paper_count else 0.0,
+            "clinvar_review_strength": 0.9,
+            "score": 0.7 if paper_count else 0.0,
+            "level": "High" if paper_count else "Insufficient Evidence",
+        }
+        engine = MagicMock()
+        engine.calculate_confidence.return_value = confidence
+        monkeypatch.setattr(routes, "ConfidenceEngine", lambda _: engine)
+
+        result = routes.get_evidence_provenance(123, db)
+
+        assert len(result.papers) == paper_count
+        if paper_count == 0:
+            assert result.papers == []
+        else:
+            contribution_total = sum(p.contribution_pct for p in result.papers)
+            assert abs(contribution_total - 100.0) < 0.1

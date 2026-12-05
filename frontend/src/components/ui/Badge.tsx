@@ -9,7 +9,12 @@ interface BadgeProps {
   onClick?: () => void;
 }
 
-export function Badge({ children, variant = "default", className }: BadgeProps) {
+export function Badge({
+  children,
+  variant = "default",
+  className,
+  onClick,
+}: BadgeProps) {
   const variants = {
     default: "bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-300",
     outline: "border border-slate-300 text-slate-600 dark:border-slate-600 dark:text-slate-400",
@@ -22,9 +27,11 @@ export function Badge({ children, variant = "default", className }: BadgeProps) 
     <span
       className={cn(
         "inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium",
+        onClick && "cursor-pointer transition-colors hover:opacity-80",
         variants[variant],
         className
       )}
+      onClick={onClick}
     >
       {children}
     </span>
