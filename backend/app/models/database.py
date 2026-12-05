@@ -1,5 +1,5 @@
 from sqlalchemy import create_engine, Column, Integer, String, Float, Text, DateTime, JSON, ForeignKey, Enum as SAEnum
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy.orm import DeclarativeBase, relationship, synonym
 from sqlalchemy.sql import func
 import enum
 
@@ -102,6 +102,7 @@ class Evidence(Base):
     evidence_score = Column(Float, default=0.0)
     key_findings = Column(Text)
     clinical_significance = Column(String(100), nullable=True)
+    classification = synonym("clinical_significance")
     source = Column(String(50))
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 

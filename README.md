@@ -949,7 +949,7 @@ Regression test the full retrieval pipeline against known variants.
 |---------|-----------|-------------------|----------------------|
 | TP53 R175H | ≥15 | Moderate, High | Pathogenic/Likely pathogenic |
 | BRCA1 c.5266dupC | ≥15 | Moderate | Uncertain significance |
-| BRCA2 c.5946delT | ≥10 | Low | no classifications from unflagged records |
+| BRCA2 c.5946delT | ≥10 | Moderate | no classifications from unflagged records |
 | TP53 R248W | ≥10 | Moderate, High | Likely pathogenic |
 | TP53 R273H | ≥10 | Moderate, High | Pathogenic/Likely pathogenic |
 | TP53 R999X | 0 | Insufficient Evidence | None |
@@ -957,9 +957,9 @@ Regression test the full retrieval pipeline against known variants.
 | PALB2 c.1592delT | ≥3 | Moderate, High | Pathogenic |
 | CHEK2 c.1100delC | ≥5 | Moderate, High | Pathogenic |
 | ATM c.7271T>G | ≥3 | Moderate, High | Uncertain significance |
-| PTEN c.697C>T | ≥1 | Low | Pathogenic/Likely pathogenic |
+| PTEN c.697C>T | ≥1 | Moderate | Pathogenic/Likely pathogenic |
 | EGFR c.2573T>G | ≥10 | Moderate, High | drug response |
-| KRAS c.35G>A | ≥5 | Low | Pathogenic |
+| KRAS c.35G>A | ≥5 | Moderate | Pathogenic |
 | ALK c.3522C>A | 0 | Insufficient Evidence | Pathogenic |
 | BRAF c.1799T>A | ≥10 | Moderate, High | Likely oncogenic |
 | MLH1 c.350C>T | ≥3 | Moderate, High | Uncertain significance |

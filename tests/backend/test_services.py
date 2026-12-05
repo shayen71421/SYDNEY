@@ -103,33 +103,42 @@ class TestConfidenceEngine:
         result = engine.calculate_confidence(999)
         assert result["level"] == "Insufficient Evidence"
         assert result["score"] == 0.0
+        assert result["study_agreement"] == 0.5
 
-    def test_agreement_for_concordant_evidence(self, db_session):
+    def test_one_clinvar_classification_and_nine_unannotated_papers_is_neutral(self, db_session):
         engine = ConfidenceEngine(db_session)
-        evidence = [
-            Evidence(clinical_significance="Pathogenic")
-            for _ in range(4)
-        ]
+        evidence = [Evidence(source="ClinVar", classification="pathogenic")]
+        evidence.extend(Evidence(source="PubMed") for _ in range(9))
+
+        assert engine._calculate_agreement(evidence) == 0.5
+
+    def test_three_concordant_and_five_unannotated_records(self, db_session):
+        engine = ConfidenceEngine(db_session)
+        evidence = [Evidence(source="ClinVar", classification="pathogenic")]
+        evidence.extend(
+            Evidence(source="PubMed", classification="pathogenic")
+            for _ in range(2)
+        )
+        evidence.extend(Evidence(source="PubMed") for _ in range(5))
 
         assert engine._calculate_agreement(evidence) == 1.0
 
-    def test_agreement_for_conflicting_evidence(self, db_session):
+    def test_conflicting_classifications_exclude_unannotated_records(self, db_session):
         engine = ConfidenceEngine(db_session)
         evidence = [
-            Evidence(clinical_significance="Pathogenic"),
-            Evidence(clinical_significance="Pathogenic"),
-            Evidence(clinical_significance="Benign"),
-            Evidence(clinical_significance="Benign"),
+            Evidence(source="ClinVar", classification="pathogenic"),
+            Evidence(source="PubMed", classification="pathogenic"),
+            Evidence(source="PubMed", classification="benign"),
+            Evidence(source="PubMed", classification="benign"),
         ]
+        evidence.extend(Evidence(source="PubMed") for _ in range(4))
 
-        agreement = engine._calculate_agreement(evidence)
-        assert agreement == 0.5
-        assert agreement < 1.0
+        assert engine._calculate_agreement(evidence) == 0.5
 
-    def test_agreement_without_evidence_or_classifications(self, db_session):
+    def test_empty_or_unannotated_evidence_returns_neutral_fallback(self, db_session):
         engine = ConfidenceEngine(db_session)
-        assert engine._calculate_agreement([]) == 0.0
-        assert engine._calculate_agreement([Evidence(), Evidence()]) == 0.0
+        assert engine._calculate_agreement([]) == 0.5
+        assert engine._calculate_agreement([Evidence(), Evidence()]) == 0.5
 
     def test_score_volume_thresholds(self, db_session):
         engine = ConfidenceEngine(db_session)
@@ -189,6 +198,48 @@ class TestNewGenes:
         service = VariantAnalysisService(db_session)
         result = service.parse_variant("MYC c.1A>G")
         assert result is None
+
+
+class TestPubMedStanceClassification:
+    def test_explicit_pathogenic_assertion(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "BRCA1 variant classified as pathogenic",
+            "The clinical assessment identified this variant as disease-causing.",
+        ) == "pathogenic"
+
+    def test_explicit_benign_assertion(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "Likely benign TP53 variant",
+            "The substitution was considered benign after clinical review.",
+        ) == "benign"
+
+    def test_uncertain_significance_assertion(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "A BRCA2 variant of uncertain significance",
+            "The variant remains a VUS.",
+        ) == "uncertain"
+
+    def test_descriptive_mechanistic_paper_is_unannotated(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "Functional analysis of BRCA1 signaling",
+            "We examined DNA repair and protein interactions in cell lines.",
+        ) is None
+
+    def test_mixed_assertions_are_left_unannotated(self):
+        from app.services.pubmed_service import PubMedService
+
+        assert PubMedService.classify_pubmed_stance(
+            "Pathogenic and benign variants in hereditary cancer",
+            "This study compares pathogenic mutations with benign variants.",
+        ) is None
 
 
 class TestBatchedStudyTypeClassification:

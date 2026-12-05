@@ -21,7 +21,7 @@
     "variant": "BRCA2 c.5946delT",
     "expected": {
       "min_papers": 10,
-      "confidence": ["Low"],
+      "confidence": ["Moderate"],
       "clinical_significance": "no classifications from unflagged records",
       "acmg_classification": ["Likely pathogenic", "Pathogenic", "Uncertain significance"]
     }
@@ -89,7 +89,7 @@
     "variant": "PTEN c.697C>T",
     "expected": {
       "min_papers": 1,
-      "confidence": ["Low"],
+      "confidence": ["Moderate"],
       "clinical_significance": "Pathogenic/Likely pathogenic"
     }
   },
@@ -105,7 +105,7 @@
     "variant": "KRAS c.35G>A",
     "expected": {
       "min_papers": 5,
-      "confidence": ["Low"],
+      "confidence": ["Moderate"],
       "clinical_significance": "Pathogenic"
     }
   },

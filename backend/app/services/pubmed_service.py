@@ -16,6 +16,27 @@ class PubMedService:
         "Clinical Trial", "Meta-Analysis", "Cohort Study", "Case Report",
         "Functional Study", "Genome-Wide Study", "Review", "Research Article",
     ]
+    STANCE_PATTERNS = {
+        "pathogenic": (
+            r"\b(?:likely\s+)?pathogenic\s+(?:variant|mutation|allele|change)\b",
+            r"\b(?:variant|mutation|allele|change)\b.{0,60}\b(?:is|was|were|remains)\s+(?:likely\s+)?pathogenic\b",
+            r"\b(?:classif\w*|interpret\w*|consider\w*|deem\w*|determin\w*|find)\b"
+            r".{0,80}\b(?:likely\s+)?pathogenic\b",
+        ),
+        "benign": (
+            r"\b(?:likely\s+benign|benign|non[- ]pathogenic|not pathogenic)\s+"
+            r"(?:variant|mutation|allele|change)\b",
+            r"\b(?:variant|mutation|allele|change)\b.{0,60}\b(?:is|was|were|remains)\s+"
+            r"(?:likely\s+benign|benign|non[- ]pathogenic|not pathogenic)\b",
+            r"\b(?:classif\w*|interpret\w*|consider\w*|deem\w*|determin\w*|find)\b"
+            r".{0,80}\b(?:likely\s+benign|benign|non[- ]pathogenic|not pathogenic)\b",
+        ),
+        "uncertain": (
+            r"\b(?:variant|mutation|allele)\s+of\s+uncertain\s+significance\b",
+            r"\buncertain\s+(?:clinical\s+)?significance\b",
+            r"\bvus\b",
+        ),
+    }
 
     def __init__(self):
         self.CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -36,6 +57,17 @@ class PubMedService:
 
     def _save_cache(self, key: str, data: list):
         self._cache_path(key).write_text(json.dumps(data, indent=2))
+
+    @staticmethod
+    def classify_pubmed_stance(title: str, abstract: Optional[str]) -> Optional[str]:
+        """Return a stance only when the paper text makes a clear clinical assertion."""
+        text = f"{title or ''} {abstract or ''}".lower()
+        matches = {
+            stance
+            for stance, patterns in PubMedService.STANCE_PATTERNS.items()
+            if any(regex.search(pattern, text) for pattern in patterns)
+        }
+        return next(iter(matches)) if len(matches) == 1 else None
 
     def search_papers(self, gene: str, variant: str, disease: str = "breast cancer") -> list[dict]:
         cache_key = f"{gene}_{variant}_{disease}"

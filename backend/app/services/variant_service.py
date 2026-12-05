@@ -155,6 +155,10 @@ class VariantAnalysisService:
                 Evidence.variant_id == variant.id,
                 Evidence.paper_id == existing.id
             ).first()
+            pubmed_stance = self.pubmed.classify_pubmed_stance(
+                paper_data.get("title") or "",
+                paper_data.get("abstract"),
+            )
             if not evidence_exists:
                 evidence = Evidence(
                     variant_id=variant.id,
@@ -162,9 +166,18 @@ class VariantAnalysisService:
                     evidence_type="literature",
                     source="PubMed",
                     key_findings=paper_data.get("abstract", "")[:500] if paper_data.get("abstract") else "",
-                    clinical_significance=paper_data.get("clinical_significance"),
+                    classification=pubmed_stance,
                 )
                 self.db.add(evidence)
+                self.db.commit()
+            elif (
+                evidence_exists.source == "PubMed"
+                and not evidence_exists.classification
+                and pubmed_stance
+            ):
+                # Backfill deterministic stance tags when re-analyzing existing
+                # PubMed evidence that predates per-paper classifications.
+                evidence_exists.classification = pubmed_stance
                 self.db.commit()
 
         return {"variant": variant, "gene": gene}

@@ -21,7 +21,7 @@ class ConfidenceEngine:
                 "score": 0.0,
                 "evidence_volume": 0,
                 "evidence_quality": 0.0,
-                "study_agreement": 0.0,
+                "study_agreement": 0.5,
                 "clinvar_review_strength": 0.0,
                 "reasoning": "No supporting evidence found for this variant."
             }
@@ -123,16 +123,28 @@ class ConfidenceEngine:
         return 0.0
 
     def _calculate_agreement(self, evidence_list: list[Evidence]) -> float:
-        if not evidence_list:
-            return 0.0
+        classification_aliases = {
+            "pathogenic": "pathogenic",
+            "likely pathogenic": "pathogenic",
+            "pathogenic/likely pathogenic": "pathogenic",
+            "benign": "benign",
+            "likely benign": "benign",
+            "benign/likely benign": "benign",
+            "uncertain": "uncertain",
+            "uncertain significance": "uncertain",
+            "variant of uncertain significance": "uncertain",
+            "vus": "uncertain",
+        }
+        classifications = []
+        for evidence in evidence_list:
+            value = evidence.classification
+            if value and (normalized := " ".join(value.lower().split())):
+                classification = classification_aliases.get(normalized)
+                if classification:
+                    classifications.append(classification)
 
-        classifications = [
-            " ".join(ev.clinical_significance.lower().split())
-            for ev in evidence_list
-            if ev.clinical_significance and ev.clinical_significance.strip()
-        ]
-        if not classifications:
-            return 0.0
+        if len(classifications) < 2:
+            return 0.5
 
         sig_counts: dict[str, int] = {}
         for sig in classifications:
