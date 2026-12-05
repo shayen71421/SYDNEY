@@ -195,6 +195,23 @@ export function KnowledgeGraph({ data }: Props) {
   });
 
   const result = useMemo(() => (data ? computeLayout(data) : null), [data]);
+  const connectedIds = useMemo(() => {
+    if (
+      !hoveredId ||
+      !data?.nodes?.length ||
+      !data?.edges?.length ||
+      !result
+    ) {
+      return new Set<string>();
+    }
+
+    const ids = new Set<string>([hoveredId]);
+    result.edges.forEach((e) => {
+      if (e.source === hoveredId) ids.add(e.target);
+      if (e.target === hoveredId) ids.add(e.source);
+    });
+    return ids;
+  }, [data, hoveredId, result]);
 
   const handleMouseDown = useCallback(
     (e: React.MouseEvent) => {
@@ -256,16 +273,6 @@ export function KnowledgeGraph({ data }: Props) {
       </p>
     );
   }
-
-  const connectedIds = useMemo(() => {
-    if (!hoveredId) return new Set<string>();
-    const ids = new Set<string>([hoveredId]);
-    result.edges.forEach((e) => {
-      if (e.source === hoveredId) ids.add(e.target);
-      if (e.target === hoveredId) ids.add(e.source);
-    });
-    return ids;
-  }, [hoveredId, result]);
 
   const isDimmed = (id: string) => hoveredId !== null && !connectedIds.has(id);
 
