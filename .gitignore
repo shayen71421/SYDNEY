@@ -37,6 +37,7 @@ sydney-codebase.txt
 # Database & Data
 data/*.db
 data/*.sqlite
+test_*.db
 data/cache/
 backend/data/
 
