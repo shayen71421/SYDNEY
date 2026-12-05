@@ -28,6 +28,7 @@ class VariantDetailResponse(VariantSearchResponse):
     evidence: list[dict] = []
     report: Optional[dict] = None
     gnomad_data: Optional[dict] = None
+    why_matters: Optional[str] = None
 
 
 class GnomadResponse(BaseModel):

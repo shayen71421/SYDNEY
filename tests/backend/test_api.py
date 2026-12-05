@@ -3,10 +3,12 @@
 import pytest
 from unittest.mock import patch, MagicMock
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import sessionmaker
 
 from app.api import routes
 from app.main import app
 from app.db.migrations import run_migrations
+from app.models.database import engine, Gene, Variant
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -51,6 +53,33 @@ class TestAPI:
     def test_variant_not_found(self):
         response = client.get("/api/v1/variants/99999")
         assert response.status_code == 404
+
+    def test_variant_detail_includes_persisted_why_matters(self):
+        session = sessionmaker(bind=engine)()
+        gene = Gene(symbol="WHY_TEST", full_name="Why Matters Test")
+        session.add(gene)
+        session.commit()
+        variant = Variant(
+            gene_id=gene.id,
+            protein_change="p.Arg1His",
+            variant_type="snv",
+            why_matters="Persisted explanation for this test variant.",
+        )
+        session.add(variant)
+        session.commit()
+        variant_id = variant.id
+
+        try:
+            response = client.get(f"/api/v1/variants/{variant_id}")
+            assert response.status_code == 200
+            assert response.json()["why_matters"] == (
+                "Persisted explanation for this test variant."
+            )
+        finally:
+            session.delete(variant)
+            session.delete(gene)
+            session.commit()
+            session.close()
 
     def test_list_variants(self):
         response = client.get("/api/v1/variants")

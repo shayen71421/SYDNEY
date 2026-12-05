@@ -1,24 +1,30 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useWhyMatters } from "@/lib/hooks";
 
 interface Props {
   variantId: number;
+  explanation?: string | null;
 }
 
-export function WhyMatters({ variantId }: Props) {
+export function WhyMatters({ variantId, explanation: cachedExplanation }: Props) {
   const mutation = useWhyMatters();
+  const [explanation, setExplanation] = useState(cachedExplanation ?? null);
 
   const loading = mutation.isPending;
-  const data = mutation.data?.explanation;
-  const error = mutation.isError;
+  const error = mutation.isError && !explanation;
+  const generate = () =>
+    mutation.mutate(variantId, {
+      onSuccess: (result) => setExplanation(result.explanation),
+    });
 
   return (
     <div>
-      {!data && !loading && !error && (
-        <Button size="sm" onClick={() => mutation.mutate(variantId)}>
+      {!explanation && !loading && !error && (
+        <Button size="sm" onClick={generate}>
           <Sparkles className="mr-2 h-4 w-4" />
           Generate Explanation
         </Button>
@@ -34,10 +40,10 @@ export function WhyMatters({ variantId }: Props) {
           Failed to generate explanation.
         </p>
       )}
-      {data && !loading && (
+      {explanation && !loading && (
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-slate-800/50">
           <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-300">
-            {data}
+            {explanation}
           </p>
         </div>
       )}

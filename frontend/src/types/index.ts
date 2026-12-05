@@ -17,6 +17,7 @@ export interface VariantDetail extends VariantSearchResult {
   clinvar_data: Record<string, unknown> | null;
   gnomad_af?: number | null;
   gnomad_data?: Record<string, unknown> | null;
+  why_matters?: string | null;
   evidence: EvidenceItem[];
   report: ReportData | null;
 }

@@ -119,6 +119,7 @@ def get_variant_detail(variant_id: int, db: Session = Depends(get_db)):
         description=variant.description,
         clinvar_data=variant.clinvar_data,
         gnomad_data=variant.gnomad_data,
+        why_matters=variant.why_matters,
         diseases=diseases,
         evidence=top_evidence,
     )

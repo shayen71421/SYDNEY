@@ -248,7 +248,11 @@ export default function VariantPage({ params }: { params: Promise<{ id: string }
                   <Sparkles className="h-3.5 w-3.5 text-slate-400" />
                   <span className="text-xs font-medium text-slate-500">Why This Variant Matters</span>
                 </div>
-                <WhyMatters variantId={variantId} />
+                <WhyMatters
+                  key={variantId}
+                  variantId={variantId}
+                  explanation={detail.why_matters}
+                />
               </div>
             </CardContent>
           </Card>
