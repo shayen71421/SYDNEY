@@ -24,11 +24,10 @@ I built Sydney to solve that aggregation problem — and to learn how to build a
 
 The name Sydney is a backronym: **S**ystematic **Y**ielding of **D**isease-associated Ge**n**omic **E**vidence and Discover**Y**.
 
+## Walkthrough Demo
+https://github.com/user-attachments/assets/5838c8cd-c6a6-44dd-be07-2e45017be881
+
 ## Screenshots
-
-### Walkthrough Demo (40s)
-
-<!-- DROP_DEMO_VIDEO_HERE -->
 
 ### Home search
 ![Sydney home page with example variants and recent searches](docs/screenshots/home-search.png)
