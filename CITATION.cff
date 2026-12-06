@@ -4,8 +4,7 @@ title: "Sydney: Systematic Yielding of Disease-associated Genomic Evidence and D
 version: 1.0.0
 date-released: 2026-12-06
 authors:
-  - family-names: Thomas
-    given-names: Shayen
+  - name: "Shayen Thomas"
 repository-code: "https://github.com/shayen71421/SYDNEY"
 license: MIT
 keywords:
