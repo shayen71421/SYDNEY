@@ -1,0 +1,16 @@
+cff-version: 1.2.0
+message: "If you use Sydney, please cite it as below."
+title: "Sydney: Systematic Yielding of Disease-associated Genomic Evidence and Discovery"
+version: 1.0.0
+date-released: 2026-12-06
+authors:
+  - family-names: Thomas
+    given-names: Shayen
+repository-code: "https://github.com/shayen71421/SYDNEY"
+license: MIT
+keywords:
+  - bioinformatics
+  - genomics
+  - variant-interpretation
+  - clinvar
+  - acmg
