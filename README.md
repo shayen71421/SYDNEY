@@ -2,6 +2,11 @@
 
 **AI-Powered Biomedical Variant Intelligence Platform**
 
+[![Sydney CI](https://github.com/shayen71421/SYDNEY/actions/workflows/ci.yml/badge.svg)](https://github.com/shayen71421/SYDNEY/actions/workflows/ci.yml)
+![Release](https://img.shields.io/badge/release-v1.0.0-blue)
+![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB)
+![Next.js 15](https://img.shields.io/badge/Next.js-15-black)
+
 Sydney is a lightweight web application that helps researchers, students, and clinicians understand genetic variants by aggregating evidence from ClinVar, PubMed, and biomedical literature. It generates structured reports with confidence scoring, AI summaries, and research gap analysis — without hallucinating results.
 
 **Supported genes (14):** BRCA1, BRCA2, TP53, CDH1, PALB2, CHEK2, ATM, PTEN, EGFR, KRAS, ALK, BRAF, MLH1, MSH2 — covering breast, ovarian, gastric, lung, colorectal, and related hereditary cancer syndromes.
@@ -19,10 +24,26 @@ I built Sydney to solve that aggregation problem — and to learn how to build a
 
 The name Sydney is a backronym: **S**ystematic **Y**ielding of **D**isease-associated Ge**n**omic **E**vidence and Discover**Y**.
 
+## Screenshots
+
+### Home search
+![Sydney home page with example variants and recent searches](docs/screenshots/home-search.png)
+
+### Variant overview
+![TP53 R175H overview with ClinVar, gnomAD, confidence, and Why It Matters](docs/screenshots/variant-overview.png)
+
+### ACMG-inferred classification
+![TP53 R175H ACMG-inferred criteria and classification](docs/screenshots/acmg-and-graph.png)
+
+### Dashboard overview
+![Sydney dashboard with platform statistics and analyzed variants](docs/screenshots/dashboard-overview.png)
+
 ---
 
 ## Table of Contents
 
+- [Why I Built This](#why-i-built-this)
+- [Screenshots](#screenshots)
 - [Architecture Overview](#architecture-overview)
 - [Data Pipeline (End to End)](#data-pipeline-end-to-end)
 - [Database Schema](#database-schema)
@@ -909,12 +930,22 @@ pytest ../tests/backend/test_api.py -v
 
 ### Test Coverage
 
-**48 tests covering:**
+**74 tests passing:**
 
 | Test Suite | Tests | What It Tests |
 |------------|-------|---------------|
-| `test_api.py` | 19 | Health, dashboard, search, 404 handling, evidence, report, graph, gaps, OpenAPI, compare, trends, why-matters, full pipeline |
-| `test_services.py` | 29 | Variant parsing (7), gene lookup (2), evidence scoring (3), confidence engine (2), research gaps (1), gnomAD service (8), batch study type (2), new genes (8), confidence weights (2) |
+| `test_api.py` | 23 | Health, dashboard, search, detail, persisted `why_matters`, provenance, report, graph, gaps, compare, trends, and full pipeline |
+| `test_services.py` | 50 | Variant parsing, confidence/agreement scoring, PubMed study type and stance classification, gnomAD, ACMG criteria, and service regression cases |
+| `test_mixed_evidence_regression.py` | 1 | Full API regression for persisted explanations, mixed classified/unannotated evidence, and normalized provenance |
+
+### Full-Stack Smoke Test
+
+Build the frontend, then run the smoke test from the repository root. It starts both production servers, seeds a temporary SQLite database, checks API/UI routes, and removes the database when done. Ports 8000 and 3000 must be free.
+
+```bash
+NEXT_PUBLIC_API_URL=http://127.0.0.1:8000 npm --prefix frontend run build
+python scripts/e2e_smoke.py
+```
 
 ### Manual QA Test Suite
 
@@ -974,9 +1005,14 @@ python benchmark.py                  # run all 17 variants
 python benchmark.py --variant R175H  # run single variant
 python benchmark.py --verbose        # show every check detail
 python benchmark.py --variant CDH1   # run all CDH1 benchmark variants
+python benchmark.py --record         # refresh fixtures from live external services
+python benchmark.py --offline        # deterministic replay; no outbound requests
+BENCHMARK_OFFLINE=1 python benchmark.py  # same offline mode via environment
 ```
 
-The benchmark uses the isolated SQLite database `sqlite:///./data/benchmark.db`. It is retained between runs and automatically receives schema migrations when needed.
+The offline mode replays ClinVar, PubMed, and gnomAD responses saved in `benchmark_fixtures.json` through the real ingestion, confidence, and ACMG services. It verifies all 114 checks across 17 variants in under one second. Use `--record` to refresh the snapshots against live services; the default mode remains live.
+
+The live benchmark uses `sqlite:///./data/benchmark.db`; offline and record modes use a temporary isolated SQLite database.
 
 ---
 
@@ -1037,7 +1073,9 @@ Uses Groq (Llama 3.3 70B) with a focused "biomedical educator" prompt to produce
 
 Generated explanations are **cached in the database** (`variant.why_matters` column). The first call generates via Groq and stores the result; subsequent calls return the cached value instantly with zero API cost.
 
-**Frontend:** Inline button inside the Clinical Significance card on the Overview tab. Clicking generates the explanation in-place. Subsequent visits to the same variant show the explanation immediately. 
+The variant detail API includes the saved `why_matters` text, and the Overview tab hydrates its UI from that response so the explanation remains visible after a reload.
+
+**Frontend:** Inline button inside the Clinical Significance card on the Overview tab. Clicking generates the explanation in-place when no cached explanation exists.
 
 ### Evidence Provenance
 
@@ -1065,7 +1103,7 @@ Returns each paper with its contribution breakdown:
 
 ### ACMG-Inferred Classification
 
-Automated variant interpretation inspired by ACMG/AMP 2015 guidelines, adapted for the available evidence. This is NOT a substitute for full ACMG/AMP classification, which requires population frequency data, segregation studies, functional assays, and family history not available in this tool. Sydney's implementation covers a subset of criteria (PVS1, PS1, PS4, PM2, PM4, PP3, PP4, BS1, BP4) based on ClinVar data and publication volume.
+Automated variant interpretation inspired by ACMG/AMP 2015 guidelines, adapted for the available evidence. This is NOT a substitute for full ACMG/AMP classification, which requires population frequency data, segregation studies, functional assays, and family history not available in this tool. Sydney's implementation covers a subset of criteria (PVS1, PS1, PS4, PM2, PM4, PP3, BS1, BP4). PP4 is not inferred because patient-specific phenotype and family-history evidence is not captured; publication count alone does not activate it.
 
 **Backend:** `GET /api/v1/variants/{id}/acmg`
 
@@ -1073,13 +1111,13 @@ Automated variant interpretation inspired by ACMG/AMP 2015 guidelines, adapted f
 
 | Code | Strength | Trigger | Points |
 |------|----------|---------|--------|
-| PVS1 | Very Strong | Null variant (frameshift, nonsense, del/ins/dup/* in HGVS or protein change) in a gene where LOF is known mechanism | 4 |
+| PVS1 | Very Strong | True loss-of-function: nonsense/stop, frameshift, canonical ±1/2 splice, or initiation-codon variant in a gene where LOF is a known mechanism. In-frame indels are excluded. | 4 |
 | PS1 | Strong | Pathogenic in ClinVar with expert panel or multi-submitter review status | 3 |
 | PS4 | Strong | ≥10 supporting publications (well-studied variant) | 3 |
 | PM2 | Moderate | Pathogenic in ClinVar (or zero papers) AND gnomAD AF < 0.0001 (or absent from gnomAD) | 2 |
-| PM4 | Moderate | In-frame deletion/insertion (not frameshift) | 2 |
+| PM4 | Moderate | In-frame deletion/insertion; excluded when the change is a true loss-of-function/frameshift variant | 2 |
 | PP3 | Supporting | Missense variant classified as pathogenic | 1 |
-| PP4 | Supporting | ≥5 supporting publications | 1 |
+| PP4 | Supporting | Not currently inferred; requires patient-specific phenotype/family-history evidence | — |
 | BS1 | Strong | ClinVar benign classification | 3 |
 | BP4 | Supporting | ClinVar likely benign classification | 1 |
 
@@ -1110,10 +1148,9 @@ else:
 | Criteria | Strength | Evidence |
 |----------|----------|---------|
 | PP3 | Supporting | Missense variant classified as Pathogenic |
-| PP4 | Supporting | Supported by 18 publications |
-| PS4 | Strong | Well-studied variant with 18 publications |
-| PS1 | Strong | ClinVar: Pathogenic, Review: reviewed by expert panel |
-| **Result** | **Likely pathogenic** | **Pathogenic score: 8, Benign score: 0, Net: +8** |
+| PS4 | Strong | Well-studied variant with 20 supporting publications |
+| PS1 | Strong | ClinVar: Pathogenic/Likely pathogenic, multiple submitters with no conflicts |
+| **Result** | **Likely pathogenic** | **Pathogenic score: 7, Benign score: 0, Net: +7** |
 
 ### Classification Timeline
 
@@ -1152,6 +1189,10 @@ If no historical data is available (single submission), the component displays a
 ```
 sydney/
 │
+├── .github/
+│   └── workflows/
+│       └── ci.yml                      # Backend, frontend, benchmark, and E2E CI
+│
 ├── backend/
 │   ├── app/
 │   │   ├── __init__.py
@@ -1175,6 +1216,7 @@ sydney/
 │   │   │   ├── variant_service.py     # Variant parsing + pipeline orchestration
 │   │   │   ├── clinvar_service.py     # ClinVar E-utilities + VCV XML parsing
 │   │   │   ├── pubmed_service.py      # PubMed E-utilities + XML parsing
+│   │   │   ├── ncbi_client.py         # Shared E-utilities pacing and retries
 │   │   │   ├── evidence_scoring.py    # Evidence score formula (0-100)
 │   │   │   ├── confidence_engine.py   # Confidence levels (High/Moderate/Low)
 │   │   │   ├── ai_summary.py          # Groq API integration (Llama 3.3 70B)
@@ -1189,6 +1231,7 @@ sydney/
 │   │
 │   ├── Dockerfile                     # Python 3.12-slim
 │   ├── requirements.txt
+│   ├── .env.example                   # Backend environment template
 │   └── .env                           # Environment variables (gitignored)
 │
 ├── frontend/
@@ -1245,12 +1288,19 @@ sydney/
 │
 ├── tests/
 │   ├── backend/
-│   │   ├── test_api.py                # 19 API integration tests
-│   │   └── test_services.py           # 29 unit tests
+│   │   ├── test_api.py                # API integration tests
+│   │   ├── test_services.py           # Backend unit tests
+│   │   └── test_mixed_evidence_regression.py # Mixed-evidence E2E regression
 │   └── frontend/
+│
+├── docs/
+│   └── screenshots/                   # v1.0.0 UI screenshots
 │
 ├── data/                              # Database + cache (gitignored)
 │   └── .gitkeep
+│
+├── scripts/
+│   └── e2e_smoke.py                   # Full-stack production smoke test
 │
 ├── docker-compose.yml                 # Backend + Frontend
 ├── .dockerignore
@@ -1258,7 +1308,9 @@ sydney/
 ├── pyproject.toml                     # Pytest config
 ├── run.sh                             # Single-command launcher
 ├── benchmark.json                     # 17 benchmark test cases (14 genes)
-├── benchmark.py                       # Regression test runner
+├── benchmark.py                      # Live and offline regression runner
+├── benchmark_fixtures.json            # Offline ClinVar/PubMed/gnomAD snapshots
+├── CHANGELOG.md
 └── README.md
 ```
 
@@ -1363,10 +1415,17 @@ In the same file, add clickable examples:
 
 ### Backend (`backend/.env`)
 
+Start by copying the committed template, then add your own Groq key if AI features are needed:
+
+```bash
+cp backend/.env.example backend/.env
+```
+
 | Variable | Default | Required | Description |
 |----------|---------|----------|-------------|
 | `DATABASE_URL` | `sqlite:///./data/sydney.db` | No | Database connection string. Use `postgresql://user:pass@host/db` for PostgreSQL |
 | `GROQ_API_KEY` | `` | No | Groq API key for AI summaries. Without it, the summary feature shows "unavailable" |
+| `NCBI_API_KEY` | `` | No | Optional NCBI E-utilities key. NCBI's per-IP allowance increases from 3 to 10 requests/second; Sydney paces requests conservatively at ≥0.35s without a key and ≥0.12s with one, with retries for transient throttling/errors. |
 | `DEBUG` | `true` | No | Enable SQLAlchemy echo and FastAPI debug |
 
 ### Frontend (`frontend/.env.local`)
