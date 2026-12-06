@@ -26,6 +26,10 @@ The name Sydney is a backronym: **S**ystematic **Y**ielding of **D**isease-assoc
 
 ## Screenshots
 
+### Walkthrough Demo (40s)
+
+<!-- DROP_DEMO_VIDEO_HERE -->
+
 ### Home search
 ![Sydney home page with example variants and recent searches](docs/screenshots/home-search.png)
 
